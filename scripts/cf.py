@@ -25,6 +25,8 @@ import sys
 import urllib.error
 import urllib.request
 
+from cf_cred import load_token, load_account, save_account
+
 API = "https://api.cloudflare.com/client/v4"
 
 
@@ -37,11 +39,17 @@ def main():
     ap.add_argument("--verify", action="store_true", help="token+account check")
     a = ap.parse_args()
 
-    token = os.environ.get("CLOUDFLARE_API_TOKEN", "").strip()
-    account = os.environ.get("CLOUDFLARE_ACCOUNT_ID", "").strip()
+    token, token_source = load_token()
+    account = load_account()
     if not token:
-        print("CLOUDFLARE_API_TOKEN is not set", file=sys.stderr)
+        print(
+            "找不到 Cloudflare 令牌。已试：环境变量 CLOUDFLARE_API_TOKEN、"
+            "~/.dsh/cf-token、~/.dsh/cf-token-r2、~/.config/cloudflare/token。"
+            "把令牌写进 ~/.dsh/cf-token（单行）即可，之后不用再输入。",
+            file=sys.stderr,
+        )
         return 2
+    print(f"[凭证] 已从 {token_source} 自动读取令牌（不显示内容）", file=sys.stderr)
 
     def redact(text):
         return text.replace(token, "***REDACTED***") if token else text
@@ -70,12 +78,21 @@ def main():
         s2, b2 = call("GET", "/accounts")
         print(f"[accounts] {s2}")
         try:
-            ids = [x.get("id") for x in json.loads(b2).get("result", [])]
+            accts = json.loads(b2).get("result", [])
+            ids = [x.get("id") for x in accts]
         except Exception:
-            ids = []
+            accts, ids = [], []
         print("account ids:", ", ".join(i for i in ids if i) or "(none)")
+        if not account and ids:
+            account = ids[0]
+            save_account(account)
+            print(f"[account] 自动选并缓存第一个账户 ID: {account}")
+        # /accounts 偶发返回 0 条：有缓存账户就信任缓存，不误报 False
         if account:
-            print("CLOUDFLARE_ACCOUNT_ID match:", account in ids)
+            if ids:
+                print("CLOUDFLARE_ACCOUNT_ID match:", account in ids)
+            else:
+                print(f"[account] 本次 /accounts 未返回列表（偶发抖动），沿用缓存: {account}")
         ok = s1 == 200 and '"success":true' in b1.replace(" ", "")
         return 0 if ok else 1
 

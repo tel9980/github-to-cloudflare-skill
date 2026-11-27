@@ -27,9 +27,11 @@ node -v && npx --version       # 只有 B（Workers）和 D（direct upload）�
 `<skill>` = 本技能目录 `/root/.dsh/skills/github-to-cloudflare`。
 
 - **本机没有 curl 是正常的**：`scripts/cf.py` 用 urllib 实现了同一套 Cloudflare API 调用，语法见下。文档里出现的 curl 都是等价示意，优先用 cf.py。
-- 环境变量：`CLOUDFLARE_API_TOKEN`（Edit Cloudflare Workers 模板，或自定义加 Cloudflare Pages: Edit）、`CLOUDFLARE_ACCOUNT_ID`。
-- **token 只走环境变量**：不 echo、不写进日志/回复/文件。`cf.py` 输出时自动把 token 替换成 `***REDACTED***`。
+- **凭证已自动加载，无需手动配置**：`cf.py` 通过 `scripts/cf_cred.py` 自动按顺序找令牌 —— 环境变量 `CLOUDFLARE_API_TOKEN` → `~/.dsh/cf-token` → `~/.dsh/cf-token-r2` → `~/.config/cloudflare/token` → 技能目录 `.cf-token`。本机 `~/.dsh/cf-token` 已有有效令牌（Pages 读/写、Workers 读/写）。账户 ID 首次自动从 `/accounts` 取并缓存到 `~/.dsh/cf-account-id`，之后不再请求。**直接跑 `cf.py --verify` 应为 200，不用 export 任何东西。**
+- **想换令牌/多账户**：临时覆盖用环境变量 `CLOUDFLARE_API_TOKEN` / `CLOUDFLARE_ACCOUNT_ID`（永远优先）；要永久改就把新令牌单行写进 `~/.dsh/cf-token`（权限 600）。
+- **token 绝不显示**：只从文件/环境变量读进内存，不 echo、不写日志/回复/文件；`cf.py` 输出自动把 token 替换成 `***REDACTED***`。
 - 私有仓库才需要 `GITHUB_TOKEN`（repo read）；公开仓库不需要任何 GitHub 凭据。
+- **部署仍需注意**：A 通道（Pages Git Integration）用 `cf.py` 走 API 即可；B/D 通道的 `wrangler deploy` / `wrangler pages deploy` 需要 Node + npx（本机有 node/npm），首次会联网拉 wrangler；R2 相关功能需先在 Cloudflare 控制台开通 R2（本机令牌调 R2 返回 10042）。
 
 ## Step 1 — 判型（离线，可自动跑）
 

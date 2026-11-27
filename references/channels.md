@@ -2,23 +2,28 @@
 
 > **本机没有 curl 也能跑**：每条 `curl` 都有等价写法
 > `python3 scripts/cf.py <METHOD> "<path>" [--json '<body>']`，path 里的
-> `{account}` 会被 `CLOUDFLARE_ACCOUNT_ID` 替换。token 只从环境变量读，
-> 不进 argv、不进输出。下文的 curl 命令照抄语义即可，参数名一一对应：
+> `{account}` 会自动替换成账户 ID。**凭证已自动加载，无需 export**：
+> `cf.py` 经 `scripts/cf_cred.py` 依次读环境变量 → `~/.dsh/cf-token` →
+> `~/.dsh/cf-token-r2` → `~/.config/cloudflare/token` → 技能目录 `.cf-token`；
+> 账户 ID 自动取并缓存。token 不进 argv、不进输出（自动 REDACTED）。
+> 下文的 curl 命令照抄语义即可，参数名一一对应：
 > `-X POST` → `POST`，`-d '<json>'` → `--json '<json>'`，`-H "$AUTH"` 自动加。
 
-所有 API 调用前置：
+所有 API 调用前置（**本机的 cf.py 已自动完成，仅手写 curl 时才需要**）：
 
 ```bash
-export CLOUDFLARE_API_TOKEN=... CLOUDFLARE_ACCOUNT_ID=...
+# 仅当确实要用 curl 时才 export；用 cf.py 请跳过这一段
+export CLOUDFLARE_API_TOKEN=$(cat ~/.dsh/cf-token)
+export CLOUDFLARE_ACCOUNT_ID=$(cat ~/.dsh/cf-account-id)
 API=https://api.cloudflare.com/client/v4
 AUTH="Authorization: Bearer $CLOUDFLARE_API_TOKEN"
 ```
 
-冒烟测试（任何通道执行前必跑）：
+冒烟测试（任何通道执行前必跑）—— 用 cf.py 免输入：
 
 ```bash
-curl -s -H "$AUTH" $API/user/tokens/verify        # 期望 "success":true
-curl -s -H "$AUTH" "$API/accounts" | grep -o "$CLOUDFLARE_ACCOUNT_ID"
+python3 scripts/cf.py --verify                      # 期望 [token/verify] 200、success:true
+# 等价 curl（手写时）：curl -s -H "$AUTH" $API/user/tokens/verify
 ```
 
 GitHub 仓库信息（通道 A 需要 owner/repo_name）：
